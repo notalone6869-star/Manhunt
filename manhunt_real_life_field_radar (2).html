@@ -1,0 +1,1760 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>MANHUNT // REAL-LIFE FIELD RADAR</title>
+  <!-- Tailwind CSS for responsive layout & utility styling -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- High-contrast tactical font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
+  <!-- Lightweight QRCode generator library for instant friend scanning -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    :root {
+      --bg-base: #090c10;
+      --bg-panel: #111722;
+      --bg-panel-alt: #161f2e;
+      --border-dim: #243044;
+      --accent-green: #00ff88;
+      --accent-red: #ff3b5c;
+      --accent-amber: #ffaa00;
+      --accent-cyan: #00d4ff;
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg-base);
+      color: var(--text-main);
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      overflow-x: hidden;
+      min-height: 100vh;
+    }
+
+    .font-mono-tech {
+      font-family: 'JetBrains Mono', monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .panel {
+      background-color: var(--bg-panel);
+      border: 1px solid var(--border-dim);
+      border-radius: 12px;
+    }
+
+    .panel-alt {
+      background-color: var(--bg-panel-alt);
+      border: 1px solid var(--border-dim);
+      border-radius: 10px;
+    }
+
+    /* High-contrast sunlight-friendly buttons */
+    .btn-primary {
+      background-color: var(--accent-green);
+      color: #05130c;
+      font-weight: 800;
+      border-radius: 10px;
+      transition: transform 0.08s ease, opacity 0.15s ease;
+    }
+    .btn-primary:active { transform: scale(0.97); }
+    .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .btn-danger {
+      background-color: var(--accent-red);
+      color: #ffffff;
+      font-weight: 800;
+      border-radius: 10px;
+      transition: transform 0.08s ease, opacity 0.15s ease;
+    }
+    .btn-danger:active { transform: scale(0.97); }
+
+    .btn-amber {
+      background-color: var(--accent-amber);
+      color: #1a1100;
+      font-weight: 800;
+      border-radius: 10px;
+      transition: transform 0.08s ease;
+    }
+    .btn-amber:active { transform: scale(0.97); }
+
+    .btn-outline {
+      background-color: #161f2e;
+      color: #f1f5f9;
+      border: 1px solid #334155;
+      font-weight: 700;
+      border-radius: 10px;
+      transition: background-color 0.15s ease, transform 0.08s ease;
+    }
+    .btn-outline:hover { background-color: #1e293b; }
+    .btn-outline:active { transform: scale(0.97); }
+
+    /* Radar Canvas wrapper maintains crisp square aspect ratio */
+    .radar-shell {
+      position: relative;
+      width: 100%;
+      max-width: 540px;
+      aspect-ratio: 1 / 1;
+      margin: 0 auto;
+      border-radius: 16px;
+      border: 2px solid #243044;
+      background-color: #06090d;
+      overflow: hidden;
+      touch-action: none;
+    }
+
+    /* Heartbeat danger border pulse (no blur for speed & sunlight legibility) */
+    @keyframes pulseDanger {
+      0%, 100% { border-color: #ff3b5c; }
+      50% { border-color: #ffaa00; }
+    }
+    .danger-pulse-border {
+      animation: pulseDanger 0.8s infinite;
+      border-width: 2px !important;
+    }
+
+    /* QR container white background for reliable scanning */
+    #qrContainer img, #qrContainer canvas {
+      margin: 0 auto;
+      display: block;
+    }
+
+    /* Custom scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #090c10; }
+    ::-webkit-scrollbar-thumb { background: #243044; border-radius: 4px; }
+  </style>
+</head>
+<body>
+
+  <!-- =========================
+       STICKY TOP TELEMETRY BAR
+       ========================= -->
+  <header id="telemetryBar" class="sticky top-0 z-40 w-full bg-[#090c10] border-b border-[#243044] px-3 py-2">
+    <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2">
+      <!-- Brand / Mode -->
+      <div class="flex items-center gap-2">
+        <div class="w-3 h-3 rounded-full bg-[#00ff88]" id="statusDot"></div>
+        <span class="font-black tracking-wider text-xs sm:text-sm uppercase text-white">MANHUNT</span>
+        <span id="hudModeBadge" class="text-[10px] sm:text-xs font-mono-tech font-bold px-2 py-0.5 rounded bg-[#161f2e] border border-[#243044] text-[#00d4ff]">LOBBY</span>
+      </div>
+
+      <!-- Telemetry Stats -->
+      <div class="flex items-center gap-2 sm:gap-4 font-mono-tech text-xs sm:text-sm">
+        <div class="flex items-center gap-1" title="Match Clock">
+          <span class="text-[#94a3b8] text-[10px]">CLK</span>
+          <span id="hudClock" class="font-extrabold text-white">--:--</span>
+        </div>
+        <div class="flex items-center gap-1" title="Next Ping Countdown">
+          <span class="text-[#94a3b8] text-[10px]">PING</span>
+          <span id="hudPingCountdown" class="font-extrabold text-[#00d4ff]">--s</span>
+        </div>
+        <div class="hidden sm:flex items-center gap-1" title="Arena Diameter">
+          <span class="text-[#94a3b8] text-[10px]">ARENA</span>
+          <span id="hudArena" class="font-extrabold text-[#ffaa00]">200m</span>
+        </div>
+      </div>
+
+      <!-- Controls: SFX Toggle & GPS Status Pill -->
+      <div class="flex items-center gap-2">
+        <button id="btnSfxToggle" class="px-2.5 py-1 rounded-lg bg-[#161f2e] border border-[#334155] text-xs font-bold text-[#00ff88]" title="Toggle Synthesized Sound Effects">
+          SFX: ON
+        </button>
+        <div id="hudGpsPill" class="px-2.5 py-1 rounded-lg bg-[#161f2e] border border-[#334155] font-mono-tech text-[11px] font-bold text-[#ffaa00]">
+          GPS OFF
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Live Warning / Safety Pause Banners -->
+  <div id="safetyPauseBanner" class="hidden sticky top-[49px] z-30 w-full bg-[#ffaa00] text-[#1a1100] font-black text-center py-2 px-3 text-sm tracking-wide border-b-2 border-black">
+    ⏸ SAFETY PAUSE ACTIVE — CLOCK FROZEN. TAP RESUME WHEN CLEAR.
+  </div>
+  <div id="boundaryWarningBanner" class="hidden sticky top-[49px] z-30 w-full bg-[#ff3b5c] text-white font-black text-center py-2 px-3 text-sm tracking-wide border-b-2 border-black">
+    ⚠ ARENA BOUNDARY WARNING — RETURN INSIDE THE PLAYABLE ZONE!
+  </div>
+
+  <!-- Toast Notification Container (No browser alert/confirm) -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-xs w-full pointer-events-none px-2"></div>
+
+  <!-- =========================
+       MAIN APP CONTAINER
+       ========================= -->
+  <main class="max-w-6xl mx-auto p-3 sm:p-4 pb-16">
+
+    <!-- SCREEN 1: SETUP, SAFETY CHECKLIST, GPS GATE & ROOM ENTRY -->
+    <section id="screenEntry" class="space-y-4">
+      <div class="panel p-4 sm:p-6">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-[#243044] pb-4 mb-4">
+          <div>
+            <h1 class="text-2xl sm:text-3xl font-black tracking-tight text-white">MANHUNT <span class="text-[#00ff88]">// FIELD RADAR</span></h1>
+            <p class="text-xs sm:text-sm text-[#94a3b8] mt-1">Real-life outdoor GPS Manhunt for iOS Safari, Android Chrome, Windows PC &amp; macOS. Zero sign-up required.</p>
+          </div>
+          <div class="flex items-center gap-2 text-xs font-mono-tech">
+            <span class="px-2.5 py-1 rounded bg-[#161f2e] border border-[#243044] text-[#00ff88]">1.0m AUTO-CATCH</span>
+            <span class="px-2.5 py-1 rounded bg-[#161f2e] border border-[#243044] text-[#00d4ff]">PRIVATE ROOMS</span>
+          </div>
+        </div>
+
+        <!-- Step 1: GPS Permission Gate & Sim Mode Selector -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-5">
+          <div class="panel-alt p-4 flex flex-col justify-between gap-3">
+            <div>
+              <h2 class="text-sm font-extrabold uppercase tracking-wider text-[#00d4ff] mb-1">1. Location / GPS Mode</h2>
+              <p class="text-xs text-[#94a3b8] leading-relaxed">
+                Real outdoor play uses <span class="text-white font-semibold">high-accuracy GPS</span> strictly inside your private room code. Location is never stored publicly or shared with strangers.
+              </p>
+              <div id="gpsGateStatus" class="mt-3 p-2.5 rounded-lg bg-[#090c10] border border-[#243044] font-mono-tech text-xs text-[#94a3b8]">
+                Status: Waiting for selection...
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button id="btnEnableGps" class="btn-primary px-4 py-2.5 text-xs sm:text-sm flex-1 min-w-[140px]">
+                Enable Real GPS
+              </button>
+              <button id="btnEnableSim" class="btn-outline px-4 py-2.5 text-xs sm:text-sm flex-1 min-w-[160px] border-[#00d4ff] text-[#00d4ff]">
+                Simulated GPS + Demo Bots
+              </button>
+            </div>
+          </div>
+
+          <!-- Safety & Privacy Checklist -->
+          <div class="panel-alt p-4">
+            <h2 class="text-sm font-extrabold uppercase tracking-wider text-[#ffaa00] mb-2">2. Safety &amp; Privacy Checklist</h2>
+            <ul class="space-y-1.5 text-xs text-[#cbd5e1]">
+              <li class="flex items-start gap-2"><span class="text-[#00ff88] font-bold">✓</span> Play on foot only—never in vehicles or on bikes.</li>
+              <li class="flex items-start gap-2"><span class="text-[#00ff88] font-bold">✓</span> Stay inside the arena boundary; avoid roads, water &amp; private property.</li>
+              <li class="flex items-start gap-2"><span class="text-[#00ff88] font-bold">✓</span> Light touch tags only. Anyone can tap <strong class="text-[#ffaa00]">SAFETY PAUSE</strong> anytime.</li>
+              <li class="flex items-start gap-2"><span class="text-[#00ff88] font-bold">✓</span> Invite-only private rooms. No public profiles or stranger chat.</li>
+            </ul>
+            <label class="mt-3 flex items-center gap-2 cursor-pointer select-none bg-[#090c10] border border-[#243044] rounded-lg p-2.5">
+              <input id="chkSafetyAgree" type="checkbox" class="w-4 h-4 accent-[#00ff88]" checked />
+              <span class="text-xs font-bold text-white">I agree to play safely and respect property &amp; privacy.</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Step 2: Player Callsign & Room Create / Join -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <!-- Create Room Card -->
+          <div class="panel-alt p-4 space-y-3">
+            <h2 class="text-sm font-extrabold uppercase tracking-wider text-[#00ff88]">Host a New Private Room</h2>
+            <div>
+              <label class="block text-[11px] font-bold text-[#94a3b8] uppercase mb-1">Your Callsign</label>
+              <input id="inputCallsignCreate" type="text" maxlength="16" placeholder="e.g. VANGUARD" class="w-full px-3 py-2.5 rounded-lg bg-[#090c10] border border-[#334155] text-white font-bold text-sm focus:outline-none focus:border-[#00ff88]" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-[#94a3b8] uppercase mb-1">Optional Room Password</label>
+              <input id="inputPassCreate" type="text" maxlength="20" placeholder="Leave blank for code-only access" class="w-full px-3 py-2.5 rounded-lg bg-[#090c10] border border-[#334155] text-white text-sm focus:outline-none focus:border-[#00ff88]" />
+            </div>
+            <button id="btnCreateRoom" class="btn-primary w-full py-3 text-sm uppercase tracking-wider">
+              Create Room
+            </button>
+          </div>
+
+          <!-- Join Room Card -->
+          <div class="panel-alt p-4 space-y-3">
+            <h2 class="text-sm font-extrabold uppercase tracking-wider text-[#00d4ff]">Join Existing Room</h2>
+            <div>
+              <label class="block text-[11px] font-bold text-[#94a3b8] uppercase mb-1">Your Callsign</label>
+              <input id="inputCallsignJoin" type="text" maxlength="16" placeholder="e.g. SHADOW" class="w-full px-3 py-2.5 rounded-lg bg-[#090c10] border border-[#334155] text-white font-bold text-sm focus:outline-none focus:border-[#00d4ff]" />
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[11px] font-bold text-[#94a3b8] uppercase mb-1">6-Char Room Code</label>
+                <input id="inputRoomCodeJoin" type="text" maxlength="6" placeholder="ABC123" class="w-full px-3 py-2.5 rounded-lg bg-[#090c10] border border-[#334155] text-white font-mono-tech font-extrabold uppercase tracking-widest text-sm focus:outline-none focus:border-[#00d4ff]" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-[#94a3b8] uppercase mb-1">Password (if set)</label>
+                <input id="inputPassJoin" type="text" maxlength="20" placeholder="Optional" class="w-full px-3 py-2.5 rounded-lg bg-[#090c10] border border-[#334155] text-white text-sm focus:outline-none focus:border-[#00d4ff]" />
+              </div>
+            </div>
+            <button id="btnJoinRoom" class="btn-outline border-[#00d4ff] text-[#00d4ff] w-full py-3 text-sm uppercase tracking-wider">
+              Join Room
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREEN 2: ROOM LOBBY (HOST CONTROLS, QR CODE, ROSTER) -->
+    <section id="screenLobby" class="hidden space-y-4">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <!-- Left: Room Invite & QR Code -->
+        <div class="panel p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-extrabold uppercase text-[#94a3b8]">Room Code</span>
+            <button id="btnLeaveLobby" class="text-xs font-bold text-[#ff3b5c] hover:underline">Leave</button>
+          </div>
+          <div id="lobbyRoomCode" class="font-mono-tech text-4xl font-black tracking-[0.2em] text-[#00ff88] text-center bg-[#090c10] py-3 rounded-xl border border-[#243044]">
+            ------
+          </div>
+          <button id="btnCopyInvite" class="btn-outline w-full py-2.5 text-xs uppercase tracking-wider">
+            Copy Invite Link (?room=CODE)
+          </button>
+          <div class="bg-white p-3 rounded-xl mx-auto w-fit" id="qrContainer"></div>
+          <p class="text-[11px] text-center text-[#94a3b8]">Friends scan this QR code or open the invite link to join instantly.</p>
+          <div id="lobbyDemoControls" class="hidden pt-2 border-t border-[#243044] space-y-2">
+            <div class="text-[11px] font-extrabold uppercase text-[#00d4ff]">Simulation Demo Bots</div>
+            <div class="flex gap-2">
+              <button id="btnAddBots" class="btn-outline flex-1 py-2 text-xs">+ Add 4 Bots</button>
+              <button id="btnClearBots" class="btn-outline flex-1 py-2 text-xs text-[#ff3b5c]">Clear Bots</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Middle: Host Game Configuration -->
+        <div class="panel p-4 space-y-4">
+          <div class="flex items-center justify-between border-b border-[#243044] pb-2">
+            <h2 class="text-sm font-extrabold uppercase tracking-wider text-white">Match Configuration</h2>
+            <span id="hostBadge" class="text-[10px] font-mono-tech font-bold px-2 py-0.5 rounded bg-[#00ff88] text-black">HOST</span>
+          </div>
+
+          <!-- Game Mode -->
+          <div>
+            <label class="block text-[11px] font-bold text-[#94a3b8] uppercase mb-1.5">Game Mode</label>
+            <div class="grid grid-cols-2 gap-2">
+              <button data-mode="classic" class="mode-btn py-2.5 px-3 rounded-lg border-2 border-[#00ff88] bg-[#161f2e] text-xs font-extrabold text-white text-left">
+                CLASSIC
+                <span class="block text-[10px] font-normal text-[#94a3b8]">Caught = OUT</span>
+              </button>
+              <button data-mode="infected" class="mode-btn py-2.5 px-3 rounded-lg border border-[#334155] bg-[#090c10] text-xs font-extrabold text-[#94a3b8] text-left">
+                INFECTED
+                <span class="block text-[10px] font-normal text-[#94a3b8]">Caught = Infected</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Arena Diameter -->
+          <div>
+            <div class="flex justify-between items-center mb-1.5">
+              <label class="text-[11px] font-bold text-[#94a3b8] uppercase">Arena Diameter</label>
+              <span id="lblArenaSize" class="font-mono-tech text-xs font-bold text-[#ffaa00]">200m</span>
+            </div>
+            <div class="grid grid-cols-3 gap-2 mb-2">
+              <button data-arena="100" class="arena-preset btn-outline py-1.5 text-xs">100m</button>
+              <button data-arena="200" class="arena-preset btn-outline py-1.5 text-xs border-[#ffaa00] text-[#ffaa00]">200m</button>
+              <button data-arena="400" class="arena-preset btn-outline py-1.5 text-xs">400m</button>
+            </div>
+            <input id="sliderArena" type="range" min="40" max="1500" step="10" value="200" class="w-full accent-[#ffaa00]" />
+          </div>
+
+          <!-- Match Length & Ping Interval -->
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[11px] font-bold text-[#94a3b8] uppercase mb-1">Match Preset</label>
+              <select id="selectMatchPreset" class="w-full px-2.5 py-2 rounded-lg bg-[#090c10] border border-[#334155] text-white text-xs font-bold">
+                <option value="10,60">10 min (1m ping)</option>
+                <option value="20,120" selected>20 min (2m ping)</option>
+                <option value="30,180">30 min (3m ping)</option>
+                <option value="custom">Custom...</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-[#94a3b8] uppercase mb-1">Ping Interval (s)</label>
+              <input id="inputPingInterval" type="number" min="5" max="600" value="120" class="w-full px-2.5 py-2 rounded-lg bg-[#090c10] border border-[#334155] text-white font-mono-tech text-xs font-bold" />
+            </div>
+          </div>
+
+          <!-- Head Start Timer -->
+          <div>
+            <label class="block text-[11px] font-bold text-[#94a3b8] uppercase mb-1">Head Start Timer (Runners Scatter)</label>
+            <select id="selectHeadStart" class="w-full px-2.5 py-2 rounded-lg bg-[#090c10] border border-[#334155] text-white text-xs font-bold">
+              <option value="0">0s (Immediate Hunt)</option>
+              <option value="15">15 seconds</option>
+              <option value="30" selected>30 seconds</option>
+              <option value="60">60 seconds</option>
+            </select>
+          </div>
+
+          <button id="btnStartMatch" class="btn-primary w-full py-3.5 text-sm uppercase tracking-wider">
+            Start Match
+          </button>
+        </div>
+
+        <!-- Right: Player Roster -->
+        <div class="panel p-4 flex flex-col">
+          <div class="flex items-center justify-between border-b border-[#243044] pb-2 mb-3">
+            <h2 class="text-sm font-extrabold uppercase tracking-wider text-white">Squad Roster</h2>
+            <span id="lobbyPlayerCount" class="font-mono-tech text-xs font-bold text-[#00d4ff]">0</span>
+          </div>
+          <div id="lobbyRosterList" class="space-y-2 flex-1 overflow-y-auto max-h-[340px]"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREEN 3: ACTIVE MATCH RADAR HUD -->
+    <section id="screenGame" class="hidden space-y-4">
+      <!-- Role Banner + Danger Heartbeat Indicator -->
+      <div id="roleBanner" class="panel p-3 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-3">
+          <div id="roleBadge" class="px-3 py-1.5 rounded-lg font-mono-tech font-black text-sm tracking-wider bg-[#00ff88] text-black">
+            RUNNER
+          </div>
+          <div>
+            <div id="roleTitle" class="text-sm font-extrabold text-white">EVADE THE HUNTER</div>
+            <div id="roleSub" class="text-xs text-[#94a3b8]">Hunter location is hidden. Stay inside the arena boundary.</div>
+          </div>
+        </div>
+        <div id="dangerHeartbeatPill" class="hidden px-3 py-1.5 rounded-lg bg-[#ff3b5c] text-white font-mono-tech font-black text-xs tracking-wider">
+          ♥ DANGER: SAFE
+        </div>
+      </div>
+
+      <!-- Main Grid: Radar Canvas (Left/Center) + Controls & Roster (Right) -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        <!-- Radar Column -->
+        <div class="lg:col-span-7 space-y-3">
+          <div class="radar-shell" id="radarShell">
+            <canvas id="radarCanvas"></canvas>
+            <!-- Head Start Overlay -->
+            <div id="headStartOverlay" class="hidden absolute inset-0 bg-[#090c10]/90 flex flex-col items-center justify-center p-4 text-center">
+              <div class="text-xs font-extrabold uppercase tracking-widest text-[#ffaa00]">Head Start Phase</div>
+              <div id="headStartNumber" class="font-mono-tech text-7xl font-black text-white my-2">30</div>
+              <div id="headStartDesc" class="text-xs text-[#cbd5e1] max-w-xs">Runners scatter now! Hunter tracking activates when countdown hits 0.</div>
+            </div>
+          </div>
+
+          <!-- Radar Zoom & Quick Action Bar -->
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5">
+              <button id="btnZoomIn" class="btn-outline px-3 py-2 text-xs font-mono-tech" title="Zoom In">+</button>
+              <button id="btnZoomOut" class="btn-outline px-3 py-2 text-xs font-mono-tech" title="Zoom Out">-</button>
+              <button id="btnZoomReset" class="btn-outline px-3 py-2 text-xs">Reset</button>
+              <span id="lblZoom" class="font-mono-tech text-xs text-[#94a3b8] ml-1">1.0x</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="btnManualPing" class="btn-outline border-[#00d4ff] text-[#00d4ff] px-3 py-2 text-xs uppercase hidden">
+                Ping Now
+              </button>
+              <button id="btnManualTag" class="btn-danger px-3 py-2 text-xs uppercase hidden">
+                Tag / Confirm Catch
+              </button>
+            </div>
+          </div>
+
+          <!-- Desktop / Simulation Movement Hint -->
+          <div id="simMoveHint" class="hidden panel-alt p-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span class="text-[#00d4ff] font-bold">SIM MODE CONTROLS:</span>
+            <span class="text-[#cbd5e1]">Use <strong class="text-white">WASD / Arrow Keys</strong> or <strong class="text-white">Click/Tap on Radar</strong> to move your dot.</span>
+          </div>
+        </div>
+
+        <!-- Sidebar Column: Actions, Live Settings, Roster, Event Log -->
+        <div class="lg:col-span-5 space-y-3">
+          <!-- Safety Pause & Live Settings Toggle -->
+          <div class="grid grid-cols-2 gap-2">
+            <button id="btnSafetyPause" class="btn-amber py-3 text-xs sm:text-sm uppercase tracking-wider">
+              Safety Pause
+            </button>
+            <button id="btnToggleLiveSettings" class="btn-outline py-3 text-xs sm:text-sm uppercase tracking-wider">
+              Live Settings
+            </button>
+          </div>
+
+          <!-- Live Settings Drawer (Host adjusts Arena & Ping during match) -->
+          <div id="liveSettingsDrawer" class="hidden panel p-3.5 space-y-3 border-[#ffaa00]">
+            <div class="text-xs font-extrabold uppercase text-[#ffaa00]">Live Match Adjustments</div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-[10px] font-bold text-[#94a3b8] uppercase mb-1">Arena Diameter (m)</label>
+                <input id="liveArenaInput" type="number" min="40" max="1500" step="10" class="w-full px-2.5 py-2 rounded-lg bg-[#090c10] border border-[#334155] text-white font-mono-tech text-xs font-bold" />
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold text-[#94a3b8] uppercase mb-1">Ping Interval (s)</label>
+                <input id="livePingInput" type="number" min="5" max="600" class="w-full px-2.5 py-2 rounded-lg bg-[#090c10] border border-[#334155] text-white font-mono-tech text-xs font-bold" />
+              </div>
+            </div>
+            <button id="btnApplyLiveSettings" class="btn-primary w-full py-2 text-xs uppercase">Apply Live Changes</button>
+          </div>
+
+          <!-- Asymmetric Squad Roster -->
+          <div class="panel p-3.5">
+            <div class="flex items-center justify-between border-b border-[#243044] pb-2 mb-2">
+              <h3 class="text-xs font-extrabold uppercase tracking-wider text-white">Active Field Roster</h3>
+              <span id="rosterAliveCount" class="font-mono-tech text-xs font-bold text-[#00ff88]">--</span>
+            </div>
+            <div id="gameRosterList" class="space-y-1.5 max-h-[220px] overflow-y-auto"></div>
+          </div>
+
+          <!-- Timestamped Event Log -->
+          <div class="panel p-3.5">
+            <div class="text-xs font-extrabold uppercase tracking-wider text-[#94a3b8] border-b border-[#243044] pb-2 mb-2">Tactical Log</div>
+            <div id="gameEventLog" class="space-y-1 font-mono-tech text-[11px] max-h-[140px] overflow-y-auto text-[#cbd5e1]"></div>
+          </div>
+
+          <!-- Host End Match Button -->
+          <button id="btnForceEnd" class="hidden btn-outline w-full py-2 text-xs text-[#ff3b5c] border-[#ff3b5c]/40 uppercase">
+            End Match Now
+          </button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- =========================
+       POST-GAME SUMMARY MODAL
+       ========================= -->
+  <div id="summaryModal" class="hidden fixed inset-0 z-50 bg-[#090c10]/95 flex items-center justify-center p-4 overflow-y-auto">
+    <div class="panel max-w-lg w-full p-5 sm:p-6 space-y-4">
+      <div class="text-center border-b border-[#243044] pb-4">
+        <div id="summaryWinnerTag" class="inline-block px-3 py-1 rounded bg-[#00ff88] text-black font-mono-tech font-black text-xs uppercase mb-2">
+          MATCH OVER
+        </div>
+        <h2 id="summaryWinnerTitle" class="text-2xl sm:text-3xl font-black text-white">RUNNERS SURVIVED</h2>
+        <p id="summarySub" class="text-xs text-[#94a3b8] mt-1">All telemetry recorded for this private room.</p>
+      </div>
+
+      <div class="grid grid-cols-3 gap-2 text-center font-mono-tech">
+        <div class="panel-alt p-2.5">
+          <div class="text-[10px] text-[#94a3b8]">PINGS</div>
+          <div id="sumTotalPings" class="text-lg font-black text-[#00d4ff]">0</div>
+        </div>
+        <div class="panel-alt p-2.5">
+          <div class="text-[10px] text-[#94a3b8]">RUNNERS</div>
+          <div id="sumRunnersLeft" class="text-lg font-black text-[#00ff88]">0</div>
+        </div>
+        <div class="panel-alt p-2.5">
+          <div class="text-[10px] text-[#94a3b8]">CAUGHT</div>
+          <div id="sumCaughtCount" class="text-lg font-black text-[#ff3b5c]">0</div>
+        </div>
+      </div>
+
+      <div>
+        <div class="text-xs font-extrabold uppercase text-[#94a3b8] mb-1.5">Final Breakdown</div>
+        <div id="summaryRoster" class="space-y-1 max-h-[140px] overflow-y-auto text-xs"></div>
+      </div>
+
+      <div>
+        <div class="text-xs font-extrabold uppercase text-[#94a3b8] mb-1.5">Match Event Log</div>
+        <div id="summaryLog" class="space-y-1 font-mono-tech text-[11px] max-h-[120px] overflow-y-auto text-[#cbd5e1] bg-[#090c10] p-2.5 rounded-lg border border-[#243044]"></div>
+      </div>
+
+      <div class="flex gap-2 pt-2">
+        <button id="btnRematch" class="btn-primary flex-1 py-3 text-sm uppercase">Rematch</button>
+        <button id="btnSummaryHome" class="btn-outline flex-1 py-3 text-sm uppercase">Back to Lobby</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================
+       MANUAL TAG MODAL (FALLBACK)
+       ========================= -->
+  <div id="manualTagModal" class="hidden fixed inset-0 z-50 bg-[#090c10]/90 flex items-center justify-center p-4">
+    <div class="panel max-w-sm w-full p-5 space-y-3">
+      <h3 class="text-base font-black text-white uppercase">Confirm Manual Tag</h3>
+      <p class="text-xs text-[#94a3b8]">Use this fallback if urban GPS drifts between buildings when you physically tag a Runner.</p>
+      <div id="manualTagList" class="space-y-2 max-h-[240px] overflow-y-auto"></div>
+      <button id="btnCloseManualTag" class="btn-outline w-full py-2.5 text-xs uppercase">Cancel</button>
+    </div>
+  </div>
+
+  <!-- =========================
+       FIREBASE & APPLICATION LOGIC
+       ========================= -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, getDoc, updateDoc, deleteDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    /* -------------------------------------------
+     * 1. AUDIO SYNTHESIZER (WEB AUDIO API)
+     * ------------------------------------------- */
+    const SFX = {
+      ctx: null,
+      enabled: true,
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+      },
+      playTone(freqStart, freqEnd, duration, type = 'sine', vol = 0.14) {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freqStart, now);
+        osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + duration);
+        gain.gain.setValueAtTime(vol, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + duration);
+      },
+      ping() {
+        this.playTone(1320, 660, 0.35, 'sine', 0.16);
+      },
+      roleReveal() {
+        this.playTone(220, 440, 0.2, 'triangle', 0.14);
+        setTimeout(() => this.playTone(330, 660, 0.35, 'sawtooth', 0.1), 160);
+      },
+      boundaryWarn() {
+        this.playTone(880, 440, 0.15, 'square', 0.08);
+      },
+      heartbeat() {
+        this.playTone(90, 42, 0.14, 'sine', 0.22);
+        setTimeout(() => this.playTone(75, 36, 0.18, 'sine', 0.18), 160);
+      },
+      catchChime() {
+        this.playTone(523, 1046, 0.18, 'triangle', 0.18);
+        setTimeout(() => this.playTone(659, 1318, 0.28, 'triangle', 0.18), 140);
+      }
+    };
+
+    function vibrate(pattern) {
+      if (navigator.vibrate) {
+        try { navigator.vibrate(pattern); } catch (_) {}
+      }
+    }
+
+    /* -------------------------------------------
+     * 2. GEO / HAVERSINE UTILITIES
+     * ------------------------------------------- */
+    const EARTH_RADIUS_M = 6371000;
+    function haversineMeters(lat1, lng1, lat2, lng2) {
+      const toRad = d => (d * Math.PI) / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLng = toRad(lng2 - lng1);
+      const a = Math.sin(dLat / 2) ** 2 +
+                Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+      return 2 * EARTH_RADIUS_M * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function latLngToLocalMeters(lat, lng, centerLat, centerLng) {
+      const dx = (lng - centerLng) * (Math.PI / 180) * EARTH_RADIUS_M * Math.cos((centerLat * Math.PI) / 180);
+      const dy = (lat - centerLat) * (Math.PI / 180) * EARTH_RADIUS_M;
+      return { x: dx, y: dy };
+    }
+
+    function localMetersToLatLng(dx, dy, centerLat, centerLng) {
+      const lat = centerLat + (dy / EARTH_RADIUS_M) * (180 / Math.PI);
+      const lng = centerLng + (dx / (EARTH_RADIUS_M * Math.cos((centerLat * Math.PI) / 180))) * (180 / Math.PI);
+      return { lat, lng };
+    }
+
+    function formatTime(sec) {
+      const s = Math.max(0, Math.floor(sec));
+      const m = Math.floor(s / 60);
+      const r = s % 60;
+      return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+    }
+
+    function randomCode(len = 6) {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let out = '';
+      for (let i = 0; i < len; i++) out += chars[Math.floor(Math.random() * chars.length)];
+      return out;
+    }
+
+    /* -------------------------------------------
+     * 3. GLOBAL APP STATE & FIREBASE SETUP
+     * ------------------------------------------- */
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'manhunt-field-radar';
+    let db = null;
+    let auth = null;
+    let user = null;
+    let firebaseReady = false;
+
+    const state = {
+      gpsMode: 'none', // 'real' | 'sim' | 'none'
+      watchId: null,
+      myPos: { lat: 28.6139, lng: 77.2090, accuracy: 0 }, // Default center if sim mode
+      roomCode: null,
+      isHost: false,
+      myId: 'p_' + Math.random().toString(36).slice(2, 10),
+      myName: '',
+      roomData: null,
+      players: {},
+      unsubRoom: null,
+      unsubPlayers: null,
+      zoom: 1.0,
+      pingWaves: [], // { startedAt, maxRadiusM }
+      lastPingPlayed: 0,
+      lastHeartbeatAt: 0,
+      lastBoundaryBeepAt: 0,
+      localSimTick: null,
+      gameLoopTick: null,
+      keysDown: {},
+      useLocalOnly: false
+    };
+
+    async function initFirebase() {
+      try {
+        if (typeof __firebase_config === 'undefined') {
+          state.useLocalOnly = true;
+          return;
+        }
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        auth = getAuth(app);
+        db = getFirestore(app);
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+        user = auth.currentUser;
+        if (user) {
+          state.myId = user.uid;
+          firebaseReady = true;
+        }
+      } catch (err) {
+        console.warn('Firebase unavailable, falling back to local simulation mode:', err);
+        state.useLocalOnly = true;
+      }
+    }
+
+    function roomDocRef(code) {
+      return doc(db, 'artifacts', appId, 'public', 'data', `mh_rooms`, code);
+    }
+    function playersColRef(code) {
+      return collection(db, 'artifacts', appId, 'public', 'data', `mh_players_${code}`);
+    }
+    function playerDocRef(code, pid) {
+      return doc(db, 'artifacts', appId, 'public', 'data', `mh_players_${code}`, pid);
+    }
+
+    /* -------------------------------------------
+     * 4. UI HELPERS & TOASTS
+     * ------------------------------------------- */
+    const $ = id => document.getElementById(id);
+
+    function showToast(msg, color = '#00ff88') {
+      const el = document.createElement('div');
+      el.className = 'panel p-3 text-xs font-bold shadow-lg pointer-events-auto border-l-4';
+      el.style.borderLeftColor = color;
+      el.textContent = msg;
+      $('toastContainer').appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 0.25s ease';
+        setTimeout(() => el.remove(), 260);
+      }, 3200);
+    }
+
+    function showScreen(name) {
+      $('screenEntry').classList.toggle('hidden', name !== 'entry');
+      $('screenLobby').classList.toggle('hidden', name !== 'lobby');
+      $('screenGame').classList.toggle('hidden', name !== 'game');
+      if (name === 'game') {
+        resizeRadarCanvas();
+      }
+    }
+
+    /* -------------------------------------------
+     * 5. GPS & SIMULATED GPS MODES
+     * ------------------------------------------- */
+    function enableRealGps() {
+      if (!navigator.geolocation) {
+        showToast('Geolocation is not supported by this browser. Use Simulated GPS.', '#ff3b5c');
+        return;
+      }
+      if (state.watchId !== null) navigator.geolocation.clearWatch(state.watchId);
+      $('gpsGateStatus').textContent = 'Requesting high-accuracy GPS fix...';
+      state.watchId = navigator.geolocation.watchPosition(
+        pos => {
+          state.gpsMode = 'real';
+          state.myPos = {
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude,
+            accuracy: Math.round(pos.coords.accuracy || 0)
+          };
+          $('gpsGateStatus').innerHTML = `<span class="text-[#00ff88] font-bold">LIVE GPS LOCKED</span> • Accuracy: ±${state.myPos.accuracy}m`;
+          $('hudGpsPill').textContent = `GPS ±${state.myPos.accuracy}m`;
+          $('hudGpsPill').className = 'px-2.5 py-1 rounded-lg bg-[#052315] border border-[#00ff88] font-mono-tech text-[11px] font-bold text-[#00ff88]';
+          pushMyPosition();
+        },
+        err => {
+          $('gpsGateStatus').innerHTML = `<span class="text-[#ff3b5c] font-bold">GPS Error:</span> ${err.message}. You can switch to Simulated GPS mode.`;
+          showToast('GPS permission denied or unavailable.', '#ff3b5c');
+        },
+        { enableHighAccuracy: true, maximumAge: 1000, timeout: 10000 }
+      );
+    }
+
+    function enableSimGps() {
+      if (state.watchId !== null) {
+        navigator.geolocation.clearWatch(state.watchId);
+        state.watchId = null;
+      }
+      state.gpsMode = 'sim';
+      state.myPos = { lat: 28.6139, lng: 77.2090, accuracy: 2 };
+      $('gpsGateStatus').innerHTML = `<span class="text-[#00d4ff] font-bold">SIMULATED OUTDOOR GPS ACTIVE</span> • Ready for Demo Bots &amp; Desktop Controls.`;
+      $('hudGpsPill').textContent = 'SIM MODE';
+      $('hudGpsPill').className = 'px-2.5 py-1 rounded-lg bg-[#08222e] border border-[#00d4ff] font-mono-tech text-[11px] font-bold text-[#00d4ff]';
+      $('simMoveHint').classList.remove('hidden');
+      $('lobbyDemoControls').classList.remove('hidden');
+      showToast('Simulated Outdoor GPS enabled!', '#00d4ff');
+    }
+
+    async function pushMyPosition(force = false) {
+      if (!state.roomCode) return;
+      const now = Date.now();
+      const me = state.players[state.myId];
+      if (!me) return;
+      me.lat = state.myPos.lat;
+      me.lng = state.myPos.lng;
+      me.accuracy = state.myPos.accuracy;
+      me.updatedAt = now;
+      if (!state.useLocalOnly && firebaseReady && user) {
+        try {
+          await updateDoc(playerDocRef(state.roomCode, state.myId), {
+            lat: me.lat,
+            lng: me.lng,
+            accuracy: me.accuracy,
+            updatedAt: now
+          });
+        } catch (_) {}
+      }
+    }
+
+    /* -------------------------------------------
+     * 6. ROOM CREATION, JOINING & QR CODE
+     * ------------------------------------------- */
+    function renderQRCode(code) {
+      const container = $('qrContainer');
+      container.innerHTML = '';
+      const url = `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(code)}`;
+      if (typeof QRCode !== 'undefined') {
+        new QRCode(container, {
+          text: url,
+          width: 140,
+          height: 140,
+          colorDark: '#090c10',
+          colorLight: '#ffffff'
+        });
+      }
+    }
+
+    async function createRoom() {
+      if (!$('chkSafetyAgree').checked) {
+        showToast('Please accept the Safety & Privacy checklist first.', '#ffaa00');
+        return;
+      }
+      if (state.gpsMode === 'none') {
+        enableSimGps();
+      }
+      const name = ($('inputCallsignCreate').value || 'HOST').trim().toUpperCase().slice(0, 16);
+      const password = $('inputPassCreate').value.trim();
+      const code = randomCode(6);
+
+      state.myName = name;
+      state.roomCode = code;
+      state.isHost = true;
+
+      const roomObj = {
+        code,
+        password,
+        hostId: state.myId,
+        status: 'lobby', // lobby | headstart | active | paused | ended
+        mode: 'classic',
+        arenaDiameter: 200,
+        matchMinutes: 20,
+        pingIntervalSec: 120,
+        headStartSec: 30,
+        centerLat: state.myPos.lat,
+        centerLng: state.myPos.lng,
+        startedAt: 0,
+        remainingSec: 1200,
+        nextPingInSec: 120,
+        headStartLeftSec: 30,
+        lastPingAt: 0,
+        totalPings: 0,
+        pausedBy: '',
+        winner: '',
+        log: [{ t: new Date().toLocaleTimeString(), msg: `Room ${code} created by ${name}` }]
+      };
+
+      const meObj = {
+        id: state.myId,
+        name,
+        isBot: false,
+        role: 'runner', // runner | hunter | infected | out
+        lat: state.myPos.lat,
+        lng: state.myPos.lng,
+        pingLat: state.myPos.lat,
+        pingLng: state.myPos.lng,
+        lastPingAt: 0,
+        accuracy: state.myPos.accuracy,
+        updatedAt: Date.now()
+      };
+
+      state.roomData = roomObj;
+      state.players = { [state.myId]: meObj };
+
+      if (!state.useLocalOnly && firebaseReady && user) {
+        await setDoc(roomDocRef(code), roomObj);
+        await setDoc(playerDocRef(code, state.myId), meObj);
+        subscribeRoom(code);
+      }
+
+      enterLobbyUI();
+      showToast(`Room ${code} ready!`, '#00ff88');
+    }
+
+    async function joinRoom() {
+      if (!$('chkSafetyAgree').checked) {
+        showToast('Please accept the Safety & Privacy checklist first.', '#ffaa00');
+        return;
+      }
+      if (state.gpsMode === 'none') {
+        showToast('Enable Real GPS or Simulated GPS first.', '#ffaa00');
+        return;
+      }
+      const code = $('inputRoomCodeJoin').value.trim().toUpperCase();
+      if (code.length !== 6) {
+        showToast('Enter a valid 6-character Room Code.', '#ff3b5c');
+        return;
+      }
+      const name = ($('inputCallsignJoin').value || 'RUNNER').trim().toUpperCase().slice(0, 16);
+      const pass = $('inputPassJoin').value.trim();
+
+      if (state.useLocalOnly || !firebaseReady) {
+        showToast('Live multiplayer requires Firebase config; use Create Room in Sim Mode.', '#ffaa00');
+        return;
+      }
+
+      try {
+        const snap = await getDoc(roomDocRef(code));
+        if (!snap.exists()) {
+          showToast(`Room ${code} not found.`, '#ff3b5c');
+          return;
+        }
+        const data = snap.data();
+        if (data.password && data.password !== pass) {
+          showToast('Incorrect room password.', '#ff3b5c');
+          return;
+        }
+
+        state.myName = name;
+        state.roomCode = code;
+        state.isHost = data.hostId === state.myId;
+        state.roomData = data;
+
+        const meObj = {
+          id: state.myId,
+          name,
+          isBot: false,
+          role: data.status === 'active' ? 'out' : 'runner',
+          lat: state.myPos.lat,
+          lng: state.myPos.lng,
+          pingLat: state.myPos.lat,
+          pingLng: state.myPos.lng,
+          lastPingAt: 0,
+          accuracy: state.myPos.accuracy,
+          updatedAt: Date.now()
+        };
+        await setDoc(playerDocRef(code, state.myId), meObj);
+        subscribeRoom(code);
+        enterLobbyUI();
+        showToast(`Joined room ${code}!`, '#00ff88');
+      } catch (e) {
+        showToast('Failed to join room: ' + e.message, '#ff3b5c');
+      }
+    }
+
+    function subscribeRoom(code) {
+      if (state.unsubRoom) state.unsubRoom();
+      if (state.unsubPlayers) state.unsubPlayers();
+
+      state.unsubRoom = onSnapshot(roomDocRef(code), snap => {
+        if (!snap.exists()) return;
+        const prevStatus = state.roomData?.status;
+        state.roomData = snap.data();
+        state.isHost = state.roomData.hostId === state.myId;
+        syncUIWithRoom(prevStatus);
+      }, err => console.error('Room snapshot error:', err));
+
+      state.unsubPlayers = onSnapshot(playersColRef(code), snap => {
+        const map = {};
+        snap.forEach(d => { map[d.id] = d.data(); });
+        state.players = map;
+        renderLobbyRoster();
+        renderGameRoster();
+      }, err => console.error('Players snapshot error:', err));
+    }
+
+    function enterLobbyUI() {
+      $('lobbyRoomCode').textContent = state.roomCode;
+      renderQRCode(state.roomCode);
+      $('lobbyDemoControls').classList.toggle('hidden', state.gpsMode !== 'sim');
+      $('hostBadge').textContent = state.isHost ? 'HOST' : 'PLAYER';
+      $('btnStartMatch').disabled = !state.isHost;
+      $('btnStartMatch').textContent = state.isHost ? 'Start Match' : 'Waiting for Host...';
+      renderLobbyRoster();
+      showScreen('lobby');
+    }
+
+    async function saveRoomPatch(patch) {
+      if (!state.roomData) return;
+      Object.assign(state.roomData, patch);
+      if (!state.useLocalOnly && firebaseReady && user) {
+        await updateDoc(roomDocRef(state.roomCode), patch);
+      } else {
+        syncUIWithRoom();
+      }
+    }
+
+    async function addLog(msg) {
+      if (!state.roomData) return;
+      const entry = { t: new Date().toLocaleTimeString([], { hour12: false }), msg };
+      const log = [entry, ...(state.roomData.log || [])].slice(0, 60);
+      await saveRoomPatch({ log });
+    }
+
+    /* -------------------------------------------
+     * 7. DEMO BOTS FOR SIMULATION / DESKTOP TESTING
+     * ------------------------------------------- */
+    async function addDemoBots(count = 4) {
+      if (!state.roomData) return;
+      const names = ['ECHO', 'VIPER', 'GHOST', 'NOVA', 'ROOK', 'BLITZ', 'KESTREL', 'ATLAS'];
+      const r = (state.roomData.arenaDiameter / 2) * 0.65;
+      for (let i = 0; i < count; i++) {
+        const bid = 'bot_' + Math.random().toString(36).slice(2, 8);
+        const angle = Math.random() * Math.PI * 2;
+        const dist = 15 + Math.random() * Math.max(20, r - 15);
+        const ll = localMetersToLatLng(Math.cos(angle) * dist, Math.sin(angle) * dist, state.roomData.centerLat, state.roomData.centerLng);
+        const bot = {
+          id: bid,
+          name: `${names[(Object.keys(state.players).length + i) % names.length]}-BOT`,
+          isBot: true,
+          role: 'runner',
+          lat: ll.lat,
+          lng: ll.lng,
+          pingLat: ll.lat,
+          pingLng: ll.lng,
+          lastPingAt: 0,
+          accuracy: 3,
+          vx: (Math.random() - 0.5) * 2.2,
+          vy: (Math.random() - 0.5) * 2.2,
+          updatedAt: Date.now()
+        };
+        state.players[bid] = bot;
+        if (!state.useLocalOnly && firebaseReady && user) {
+          await setDoc(playerDocRef(state.roomCode, bid), bot);
+        }
+      }
+      renderLobbyRoster();
+      showToast(`Added ${count} Demo Bots!`, '#00d4ff');
+    }
+
+    async function clearDemoBots() {
+      for (const [id, p] of Object.entries(state.players)) {
+        if (p.isBot) {
+          delete state.players[id];
+          if (!state.useLocalOnly && firebaseReady && user) {
+            await deleteDoc(playerDocRef(state.roomCode, id));
+          }
+        }
+      }
+      renderLobbyRoster();
+    }
+
+    function stepBots(dt) {
+      if (!state.roomData || !state.isHost) return;
+      if (state.roomData.status !== 'active' && state.roomData.status !== 'headstart') return;
+      const radius = state.roomData.arenaDiameter / 2;
+
+      for (const p of Object.values(state.players)) {
+        if (!p.isBot || p.role === 'out') continue;
+        const loc = latLngToLocalMeters(p.lat, p.lng, state.roomData.centerLat, state.roomData.centerLng);
+        let speed = p.role === 'hunter' || p.role === 'infected' ? 3.2 : 2.3;
+
+        // Simple steering
+        let vx = p.vx || 0;
+        let vy = p.vy || 0;
+        if (Math.random() < 0.04) {
+          vx += (Math.random() - 0.5) * 2.0;
+          vy += (Math.random() - 0.5) * 2.0;
+        }
+
+        // Pull back inside arena boundary
+        const distFromCenter = Math.hypot(loc.x, loc.y);
+        if (distFromCenter > radius * 0.85) {
+          vx -= (loc.x / distFromCenter) * 1.6;
+          vy -= (loc.y / distFromCenter) * 1.6;
+        }
+
+        const mag = Math.hypot(vx, vy) || 1;
+        vx = (vx / mag) * speed;
+        vy = (vy / mag) * speed;
+        p.vx = vx;
+        p.vy = vy;
+
+        const next = localMetersToLatLng(loc.x + vx * dt, loc.y + vy * dt, state.roomData.centerLat, state.roomData.centerLng);
+        p.lat = next.lat;
+        p.lng = next.lng;
+        p.updatedAt = Date.now();
+      }
+    }
+
+    /* -------------------------------------------
+     * 8. MATCH LIFECYCLE, PINGS & 1.0m AUTO-CATCH
+     * ------------------------------------------- */
+    async function startMatch() {
+      const ids = Object.keys(state.players);
+      if (ids.length < 2) {
+        showToast('Need at least 2 players (or add Demo Bots).', '#ffaa00');
+        return;
+      }
+      // Assign 1 random Hunter (Patient Zero)
+      const hunterIdx = Math.floor(Math.random() * ids.length);
+      for (let i = 0; i < ids.length; i++) {
+        const pid = ids[i];
+        const role = i === hunterIdx ? 'hunter' : 'runner';
+        state.players[pid].role = role;
+        state.players[pid].pingLat = state.players[pid].lat;
+        state.players[pid].pingLng = state.players[pid].lng;
+        state.players[pid].lastPingAt = 0;
+        if (!state.useLocalOnly && firebaseReady && user) {
+          await updateDoc(playerDocRef(state.roomCode, pid), {
+            role,
+            pingLat: state.players[pid].lat,
+            pingLng: state.players[pid].lng,
+            lastPingAt: 0
+          });
+        }
+      }
+
+      const headStartSec = parseInt($('selectHeadStart').value, 10) || 0;
+      const arenaDiameter = parseInt($('sliderArena').value, 10) || 200;
+      const pingIntervalSec = Math.max(5, parseInt($('inputPingInterval').value, 10) || 120);
+      const presetVal = $('selectMatchPreset').value;
+      const matchMinutes = presetVal === 'custom' ? 20 : parseInt(presetVal.split(',')[0], 10);
+
+      await saveRoomPatch({
+        status: headStartSec > 0 ? 'headstart' : 'active',
+        arenaDiameter,
+        pingIntervalSec,
+        headStartSec,
+        headStartLeftSec: headStartSec,
+        remainingSec: matchMinutes * 60,
+        nextPingInSec: pingIntervalSec,
+        totalPings: 0,
+        winner: '',
+        pausedBy: '',
+        startedAt: Date.now()
+      });
+      await addLog(`Match started! Mode: ${state.roomData.mode.toUpperCase()}. 1 random Hunter assigned.`);
+      SFX.roleReveal();
+      vibrate([120, 60, 120]);
+      syncUIWithRoom('lobby');
+    }
+
+    async function firePing(manual = false) {
+      if (!state.roomData) return;
+      const now = Date.now();
+      for (const p of Object.values(state.players)) {
+        if (p.role === 'runner') {
+          p.pingLat = p.lat;
+          p.pingLng = p.lng;
+          p.lastPingAt = now;
+          if (!state.useLocalOnly && firebaseReady && user) {
+            updateDoc(playerDocRef(state.roomCode, p.id), {
+              pingLat: p.lat,
+              pingLng: p.lng,
+              lastPingAt: now
+            }).catch(() => {});
+          }
+        }
+      }
+      state.pingWaves.push({ startedAt: now, maxRadiusM: state.roomData.arenaDiameter * 0.65 });
+      SFX.ping();
+      await saveRoomPatch({
+        lastPingAt: now,
+        totalPings: (state.roomData.totalPings || 0) + 1,
+        nextPingInSec: state.roomData.pingIntervalSec
+      });
+      await addLog(manual ? 'Manual radar ping fired.' : 'Scheduled radar ping fired.');
+    }
+
+    async function evaluateAutoCatch() {
+      if (!state.roomData || state.roomData.status !== 'active') return;
+      const hunters = Object.values(state.players).filter(p => p.role === 'hunter' || p.role === 'infected');
+      const runners = Object.values(state.players).filter(p => p.role === 'runner');
+
+      for (const r of runners) {
+        for (const h of hunters) {
+          const d = haversineMeters(h.lat, h.lng, r.lat, r.lng);
+          if (d <= 1.0) {
+            await markPlayerCaught(r, h, 'AUTO 1.0m');
+            break;
+          }
+        }
+      }
+    }
+
+    async function markPlayerCaught(runner, hunter, source = 'AUTO') {
+      const newRole = state.roomData.mode === 'infected' ? 'infected' : 'out';
+      runner.role = newRole;
+      if (!state.useLocalOnly && firebaseReady && user) {
+        await updateDoc(playerDocRef(state.roomCode, runner.id), { role: newRole });
+      }
+      SFX.catchChime();
+      vibrate([200, 80, 200]);
+      showToast(`${runner.name} caught by ${hunter.name} (${source})!`, '#ff3b5c');
+      await addLog(`${runner.name} -> ${newRole.toUpperCase()} by ${hunter.name} (${source})`);
+      renderGameRoster();
+
+      const remainingRunners = Object.values(state.players).filter(p => p.role === 'runner').length;
+      if (remainingRunners === 0) {
+        await endMatch(state.roomData.mode === 'infected' ? 'INFECTED' : 'HUNTERS');
+      }
+    }
+
+    async function endMatch(winnerLabel) {
+      await saveRoomPatch({ status: 'ended', winner: winnerLabel });
+      await addLog(`Match ended! Winner: ${winnerLabel}`);
+      openSummaryModal();
+    }
+
+    function openSummaryModal() {
+      const rd = state.roomData;
+      if (!rd) return;
+      const runnersLeft = Object.values(state.players).filter(p => p.role === 'runner').length;
+      const caughtCount = Object.values(state.players).filter(p => p.role === 'out' || p.role === 'infected').length;
+
+      $('summaryWinnerTitle').textContent = rd.winner === 'RUNNERS' ? 'RUNNERS SURVIVED!' : `${rd.winner} DOMINATED!`;
+      $('sumTotalPings').textContent = rd.totalPings || 0;
+      $('sumRunnersLeft').textContent = runnersLeft;
+      $('sumCaughtCount').textContent = caughtCount;
+
+      $('summaryRoster').innerHTML = Object.values(state.players).map(p => {
+        const badgeColor = p.role === 'runner' ? '#00ff88' : (p.role === 'hunter' || p.role === 'infected' ? '#ff3b5c' : '#94a3b8');
+        return `<div class="flex justify-between items-center bg-[#090c10] px-2.5 py-1.5 rounded border border-[#243044]">
+          <span class="font-bold text-white">${p.name}</span>
+          <span class="font-mono-tech font-bold" style="color:${badgeColor}">${p.role.toUpperCase()}</span>
+        </div>`;
+      }).join('');
+
+      $('summaryLog').innerHTML = (rd.log || []).map(l => `<div><span class="text-[#64748b]">[${l.t}]</span> ${l.msg}</div>`).join('');
+      $('summaryModal').classList.remove('hidden');
+    }
+
+    /* -------------------------------------------
+     * 9. UI SYNC & ASYMMETRIC VISIBILITY
+     * ------------------------------------------- */
+    function syncUIWithRoom(prevStatus) {
+      const rd = state.roomData;
+      if (!rd) return;
+
+      $('hudModeBadge').textContent = `${rd.mode.toUpperCase()} • ${rd.status.toUpperCase()}`;
+      $('hudArena').textContent = `${rd.arenaDiameter}m`;
+      $('hudClock').textContent = formatTime(rd.remainingSec || 0);
+      $('hudPingCountdown').textContent = rd.status === 'active' ? `${Math.max(0, Math.ceil(rd.nextPingInSec || 0))}s` : '--s';
+
+      $('safetyPauseBanner').classList.toggle('hidden', rd.status !== 'paused');
+      $('btnSafetyPause').textContent = rd.status === 'paused' ? 'Resume Match' : 'Safety Pause';
+
+      if (rd.lastPingAt && rd.lastPingAt !== state.lastPingPlayed) {
+        state.lastPingPlayed = rd.lastPingAt;
+        state.pingWaves.push({ startedAt: Date.now(), maxRadiusM: rd.arenaDiameter * 0.65 });
+        SFX.ping();
+      }
+
+      if (rd.status === 'lobby') {
+        if (prevStatus !== 'lobby') showScreen('lobby');
+        renderLobbyRoster();
+      } else if (rd.status === 'headstart' || rd.status === 'active' || rd.status === 'paused') {
+        showScreen('game');
+        $('headStartOverlay').classList.toggle('hidden', rd.status !== 'headstart');
+        if (rd.status === 'headstart') {
+          $('headStartNumber').textContent = Math.max(0, Math.ceil(rd.headStartLeftSec || 0));
+        }
+
+        const me = state.players[state.myId];
+        const myRole = me ? me.role : 'runner';
+        const isHunter = myRole === 'hunter' || myRole === 'infected';
+
+        $('roleBadge').textContent = myRole.toUpperCase();
+        $('roleBadge').style.backgroundColor = isHunter ? '#ff3b5c' : (myRole === 'runner' ? '#00ff88' : '#64748b');
+        $('roleBadge').style.color = myRole === 'runner' ? '#05130c' : '#ffffff';
+        $('roleTitle').textContent = isHunter ? 'HUNT & TAG RUNNERS' : (myRole === 'runner' ? 'EVADE THE HUNTER' : 'ELIMINATED');
+        $('roleSub').textContent = isHunter
+          ? 'Pinged Runner positions appear on radar. Close to 1.0m to auto-catch.'
+          : (myRole === 'runner' ? 'Hunter locations are HIDDEN. Rely on your Danger Heartbeat.' : 'Waiting for match conclusion.');
+
+        $('btnManualTag').classList.toggle('hidden', !isHunter || rd.status !== 'active');
+        $('btnManualPing').classList.toggle('hidden', !(state.isHost && rd.status === 'active'));
+        $('btnForceEnd').classList.toggle('hidden', !state.isHost);
+        $('dangerHeartbeatPill').classList.toggle('hidden', myRole !== 'runner');
+
+        renderGameRoster();
+        $('gameEventLog').innerHTML = (rd.log || []).map(l => `<div><span class="text-[#64748b]">[${l.t}]</span> ${l.msg}</div>`).join('');
+      } else if (rd.status === 'ended') {
+        openSummaryModal();
+      }
+    }
+
+    function renderLobbyRoster() {
+      const list = Object.values(state.players);
+      $('lobbyPlayerCount').textContent = `${list.length} PLAYERS`;
+      $('lobbyRosterList').innerHTML = list.map(p => `
+        <div class="flex items-center justify-between bg-[#090c10] px-3 py-2 rounded-lg border border-[#243044]">
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full ${p.isBot ? 'bg-[#00d4ff]' : 'bg-[#00ff88]'}"></span>
+            <span class="text-xs font-extrabold text-white">${p.name}</span>
+          </div>
+          <span class="font-mono-tech text-[10px] text-[#94a3b8]">${p.id === state.roomData?.hostId ? 'HOST' : (p.isBot ? 'DEMO BOT' : 'READY')}</span>
+        </div>
+      `).join('');
+    }
+
+    function renderGameRoster() {
+      const me = state.players[state.myId];
+      const amRunner = me && me.role === 'runner';
+      const list = Object.values(state.players);
+      const alive = list.filter(p => p.role === 'runner').length;
+      $('rosterAliveCount').textContent = `${alive} RUNNERS LEFT`;
+
+      $('gameRosterList').innerHTML = list.map(p => {
+        const isThreat = p.role === 'hunter' || p.role === 'infected';
+        // Strict asymmetric hiding: Runners cannot see Hunter/Infected identities/status clearly
+        if (amRunner && isThreat && p.id !== state.myId) {
+          return `<div class="flex items-center justify-between bg-[#090c10] px-2.5 py-2 rounded-lg border border-[#ff3b5c]/40">
+            <span class="text-xs font-extrabold text-[#ff3b5c]">UNKNOWN THREAT</span>
+            <span class="font-mono-tech text-[10px] text-[#ff3b5c]">HIDDEN</span>
+          </div>`;
+        }
+        const col = p.role === 'runner' ? '#00ff88' : (isThreat ? '#ff3b5c' : '#64748b');
+        return `<div class="flex items-center justify-between bg-[#090c10] px-2.5 py-2 rounded-lg border border-[#243044]">
+          <span class="text-xs font-bold text-white">${p.name}${p.id === state.myId ? ' (YOU)' : ''}</span>
+          <span class="font-mono-tech text-[10px] font-bold" style="color:${col}">${p.role.toUpperCase()}</span>
+        </div>`;
+      }).join('');
+    }
+
+    /* -------------------------------------------
+     * 10. HTML5 TACTICAL RADAR CANVAS
+     * ------------------------------------------- */
+    const radarCanvas = $('radarCanvas');
+    const ctx = radarCanvas.getContext('2d');
+
+    function resizeRadarCanvas() {
+      const shell = $('radarShell');
+      const rect = shell.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      radarCanvas.width = Math.max(240, rect.width) * dpr;
+      radarCanvas.height = Math.max(240, rect.height) * dpr;
+      radarCanvas.style.width = `${rect.width}px`;
+      radarCanvas.style.height = `${rect.height}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener('resize', resizeRadarCanvas);
+
+    // Click / tap on radar to move player in Sim Mode
+    radarCanvas.addEventListener('pointerdown', e => {
+      if (state.gpsMode !== 'sim' || !state.roomData) return;
+      const rect = radarCanvas.getBoundingClientRect();
+      const cx = rect.width / 2;
+      const cy = rect.height / 2;
+      const viewRadiusM = (state.roomData.arenaDiameter / 2) * 1.25 / state.zoom;
+      const scale = (rect.width * 0.46) / viewRadiusM;
+      const dx = (e.clientX - rect.left - cx) / scale;
+      const dy = -(e.clientY - rect.top - cy) / scale;
+      const next = localMetersToLatLng(dx, dy, state.roomData.centerLat, state.roomData.centerLng);
+      state.myPos.lat = next.lat;
+      state.myPos.lng = next.lng;
+      pushMyPosition(true);
+    });
+
+    function drawRadar() {
+      const rd = state.roomData;
+      const w = radarCanvas.clientWidth;
+      const h = radarCanvas.clientHeight;
+      if (!w || !h || !rd) return;
+
+      ctx.clearRect(0, 0, w, h);
+      const cx = w / 2;
+      const cy = h / 2;
+      const arenaRadiusM = rd.arenaDiameter / 2;
+      const viewRadiusM = (arenaRadiusM * 1.25) / state.zoom;
+      const scale = (w * 0.46) / viewRadiusM;
+
+      // Range rings
+      ctx.strokeStyle = '#1b2638';
+      ctx.lineWidth = 1;
+      for (let i = 1; i <= 4; i++) {
+        const rPx = (arenaRadiusM * i / 4) * scale;
+        ctx.beginPath();
+        ctx.arc(cx, cy, rPx, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Cardinal crosshairs (N, E, S, W)
+      ctx.beginPath();
+      ctx.moveTo(cx, 12); ctx.lineTo(cx, h - 12);
+      ctx.moveTo(12, cy); ctx.lineTo(w - 12, cy);
+      ctx.stroke();
+
+      ctx.fillStyle = '#64748b';
+      ctx.font = 'bold 11px JetBrains Mono, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('N', cx, 16);
+      ctx.fillText('S', cx, h - 8);
+      ctx.fillText('E', w - 12, cy + 4);
+      ctx.fillText('W', 12, cy + 4);
+
+      // Dashed Arena Boundary circle
+      ctx.save();
+      ctx.setLineDash([8, 6]);
+      ctx.strokeStyle = '#ffaa00';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, arenaRadiusM * scale, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      // Expanding Ping Wave Rings
+      const now = Date.now();
+      state.pingWaves = state.pingWaves.filter(pw => now - pw.startedAt < 1800);
+      for (const pw of state.pingWaves) {
+        const t = (now - pw.startedAt) / 1800;
+        ctx.strokeStyle = `rgba(0, 212, 255, ${1 - t})`;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(cx, cy, pw.maxRadiusM * t * scale, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Draw Players with Strict Asymmetric Visibility
+      const me = state.players[state.myId];
+      const amRunner = me && me.role === 'runner';
+      const amHunter = me && (me.role === 'hunter' || me.role === 'infected');
+
+      for (const p of Object.values(state.players)) {
+        const isMe = p.id === state.myId;
+        const isThreat = p.role === 'hunter' || p.role === 'infected';
+
+        // Hide Hunters/Infected from active Runners
+        if (amRunner && isThreat && !isMe) continue;
+
+        let drawLat = p.lat;
+        let drawLng = p.lng;
+        let label = p.name;
+        let color = '#00ff88';
+
+        if (isMe) {
+          drawLat = state.myPos.lat;
+          drawLng = state.myPos.lng;
+          color = isThreat ? '#ff3b5c' : '#00ff88';
+          label = 'YOU';
+        } else if (amHunter && p.role === 'runner') {
+          // Hunters see pinged Runner position
+          drawLat = p.pingLat || p.lat;
+          drawLng = p.pingLng || p.lng;
+          color = '#00d4ff';
+          const ageSec = p.lastPingAt ? Math.round((now - p.lastPingAt) / 1000) : 0;
+          const dist = Math.round(haversineMeters(state.myPos.lat, state.myPos.lng, drawLat, drawLng));
+          label = `${p.name} ${dist}m (${ageSec}s)`;
+        } else if (isThreat) {
+          color = '#ff3b5c';
+        } else if (p.role === 'out') {
+          color = '#64748b';
+        }
+
+        const loc = latLngToLocalMeters(drawLat, drawLng, rd.centerLat, rd.centerLng);
+        const px = cx + loc.x * scale;
+        const py = cy - loc.y * scale;
+
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(px, py, isMe ? 7 : 5.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (isMe) {
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+
+        ctx.fillStyle = '#f1f5f9';
+        ctx.font = 'bold 10px JetBrains Mono, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(label, px, py - 11);
+      }
+    }
+
+    /* -------------------------------------------
+     * 11. MAIN GAME LOOP (CLOCK, HEARTBEAT, BOUNDARY)
+     * ------------------------------------------- */
+    let lastTickMs = Date.now();
+    function tick() {
+      const now = Date.now();
+      const dt = Math.min(0.2, (now - lastTickMs) / 1000);
+      lastTickMs = now;
+
+      // Desktop WASD / Arrow movement in Sim Mode
+      if (state.gpsMode === 'sim' && state.roomData && (state.roomData.status === 'active' || state.roomData.status === 'headstart')) {
+        let mx = 0, my = 0;
+        if (state.keysDown['w'] || state.keysDown['arrowup']) my += 1;
+        if (state.keysDown['s'] || state.keysDown['arrowdown']) my -= 1;
+        if (state.keysDown['a'] || state.keysDown['arrowleft']) mx -= 1;
+        if (state.keysDown['d'] || state.keysDown['arrowright']) mx += 1;
+        if (mx !== 0 || my !== 0) {
+          const speed = 14; // brisk test speed on desktop
+          const loc = latLngToLocalMeters(state.myPos.lat, state.myPos.lng, state.roomData.centerLat, state.roomData.centerLng);
+          const next = localMetersToLatLng(loc.x + mx * speed * dt, loc.y + my * speed * dt, state.roomData.centerLat, state.roomData.centerLng);
+          state.myPos.lat = next.lat;
+          state.myPos.lng = next.lng;
+          pushMyPosition();
+        }
+      }
+
+      if (state.roomData && (state.roomData.status === 'headstart' || state.roomData.status === 'active')) {
+        // Host drives authoritative clock & bots
+        if (state.isHost) {
+          stepBots(dt);
+          if (state.roomData.status === 'headstart') {
+            state.roomData.headStartLeftSec -= dt;
+            $('headStartNumber').textContent = Math.max(0, Math.ceil(state.roomData.headStartLeftSec));
+            if (state.roomData.headStartLeftSec <= 0) {
+              saveRoomPatch({ status: 'active', headStartLeftSec: 0 });
+              addLog('Head start over! Hunting phase LIVE.');
+              firePing(false);
+            }
+          } else if (state.roomData.status === 'active') {
+            state.roomData.remainingSec -= dt;
+            state.roomData.nextPingInSec -= dt;
+            $('hudClock').textContent = formatTime(state.roomData.remainingSec);
+            $('hudPingCountdown').textContent = `${Math.max(0, Math.ceil(state.roomData.nextPingInSec))}s`;
+
+            evaluateAutoCatch();
+
+            if (state.roomData.nextPingInSec <= 0) {
+              firePing(false);
+            }
+            if (state.roomData.remainingSec <= 0) {
+              endMatch('RUNNERS');
+            }
+          }
+        }
+
+        // Live Boundary Warning for current player
+        const distCenter = haversineMeters(state.myPos.lat, state.myPos.lng, state.roomData.centerLat, state.roomData.centerLng);
+        const arenaR = state.roomData.arenaDiameter / 2;
+        const outside = distCenter > arenaR;
+        $('boundaryWarningBanner').classList.toggle('hidden', !outside);
+        if (outside && now - state.lastBoundaryBeepAt > 2000) {
+          state.lastBoundaryBeepAt = now;
+          SFX.boundaryWarn();
+          vibrate(100);
+        }
+
+        // Non-directional Danger Heartbeat for Active Runners
+        const me = state.players[state.myId];
+        if (me && me.role === 'runner' && state.roomData.status === 'active') {
+          let minThreat = Infinity;
+          for (const p of Object.values(state.players)) {
+            if (p.role === 'hunter' || p.role === 'infected') {
+              const d = haversineMeters(state.myPos.lat, state.myPos.lng, p.lat, p.lng);
+              if (d < minThreat) minThreat = d;
+            }
+          }
+          const pill = $('dangerHeartbeatPill');
+          const shell = $('radarShell');
+          if (minThreat <= 25) {
+            pill.textContent = '♥ DANGER: CRITICAL (<25m)';
+            pill.className = 'px-3 py-1.5 rounded-lg bg-[#ff3b5c] text-white font-mono-tech font-black text-xs';
+            shell.classList.add('danger-pulse-border');
+            if (now - state.lastHeartbeatAt > 650) { state.lastHeartbeatAt = now; SFX.heartbeat(); vibrate([90, 40, 90]); }
+          } else if (minThreat <= 50) {
+            pill.textContent = '♥ DANGER: CLOSE (<50m)';
+            pill.className = 'px-3 py-1.5 rounded-lg bg-[#ffaa00] text-black font-mono-tech font-black text-xs';
+            shell.classList.remove('danger-pulse-border');
+            if (now - state.lastHeartbeatAt > 1200) { state.lastHeartbeatAt = now; SFX.heartbeat(); vibrate(70); }
+          } else if (minThreat <= 80) {
+            pill.textContent = '♥ DANGER: NEAR (<80m)';
+            pill.className = 'px-3 py-1.5 rounded-lg bg-[#161f2e] border border-[#ffaa00] text-[#ffaa00] font-mono-tech font-black text-xs';
+            shell.classList.remove('danger-pulse-border');
+          } else {
+            pill.textContent = '♥ SAFE';
+            pill.className = 'px-3 py-1.5 rounded-lg bg-[#161f2e] border border-[#243044] text-[#00ff88] font-mono-tech font-black text-xs';
+            shell.classList.remove('danger-pulse-border');
+          }
+        }
+      }
+
+      if (!$('screenGame').classList.contains('hidden')) {
+        drawRadar();
+      }
+      requestAnimationFrame(tick);
+    }
+
+    /* -------------------------------------------
+     * 12. EVENT LISTENERS
+     * ------------------------------------------- */
+    $('btnSfxToggle').addEventListener('click', () => {
+      SFX.enabled = !SFX.enabled;
+      $('btnSfxToggle').textContent = SFX.enabled ? 'SFX: ON' : 'SFX: OFF';
+      $('btnSfxToggle').style.color = SFX.enabled ? '#00ff88' : '#94a3b8';
+    });
+
+    $('btnEnableGps').addEventListener('click', enableRealGps);
+    $('btnEnableSim').addEventListener('click', enableSimGps);
+    $('btnCreateRoom').addEventListener('click', createRoom);
+    $('btnJoinRoom').addEventListener('click', joinRoom);
+    $('btnLeaveLobby').addEventListener('click', () => {
+      state.roomCode = null;
+      showScreen('entry');
+    });
+
+    $('btnCopyInvite').addEventListener('click', () => {
+      const url = `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(state.roomCode)}`;
+      const temp = document.createElement('input');
+      temp.value = url;
+      document.body.appendChild(temp);
+      temp.select();
+      document.execCommand('copy');
+      temp.remove();
+      showToast('Invite link copied!', '#00ff88');
+    });
+
+    $('btnAddBots').addEventListener('click', () => addDemoBots(4));
+    $('btnClearBots').addEventListener('click', clearDemoBots);
+    $('btnStartMatch').addEventListener('click', startMatch);
+
+    document.querySelectorAll('.mode-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const mode = btn.dataset.mode;
+        if (state.roomData) state.roomData.mode = mode;
+        document.querySelectorAll('.mode-btn').forEach(b => {
+          const active = b.dataset.mode === mode;
+          b.className = active
+            ? 'mode-btn py-2.5 px-3 rounded-lg border-2 border-[#00ff88] bg-[#161f2e] text-xs font-extrabold text-white text-left'
+            : 'mode-btn py-2.5 px-3 rounded-lg border border-[#334155] bg-[#090c10] text-xs font-extrabold text-[#94a3b8] text-left';
+        });
+      });
+    });
+
+    document.querySelectorAll('.arena-preset').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const val = btn.dataset.arena;
+        $('sliderArena').value = val;
+        $('lblArenaSize').textContent = `${val}m`;
+      });
+    });
+    $('sliderArena').addEventListener('input', e => {
+      $('lblArenaSize').textContent = `${e.target.value}m`;
+    });
+
+    $('selectMatchPreset').addEventListener('change', e => {
+      if (e.target.value !== 'custom') {
+        $('inputPingInterval').value = e.target.value.split(',')[1];
+      }
+    });
+
+    $('btnZoomIn').addEventListener('click', () => {
+      state.zoom = Math.min(4.0, state.zoom + 0.25);
+      $('lblZoom').textContent = `${state.zoom.toFixed(2)}x`;
+    });
+    $('btnZoomOut').addEventListener('click', () => {
+      state.zoom = Math.max(0.5, state.zoom - 0.25);
+      $('lblZoom').textContent = `${state.zoom.toFixed(2)}x`;
+    });
+    $('btnZoomReset').addEventListener('click', () => {
+      state.zoom = 1.0;
+      $('lblZoom').textContent = '1.0x';
+    });
+
+    $('btnManualPing').addEventListener('click', () => firePing(true));
+
+    $('btnSafetyPause').addEventListener('click', async () => {
+      if (!state.roomData) return;
+      if (state.roomData.status === 'paused') {
+        await saveRoomPatch({ status: 'active', pausedBy: '' });
+        await addLog(`${state.myName} resumed the match.`);
+      } else {
+        await saveRoomPatch({ status: 'paused', pausedBy: state.myName });
+        await addLog(`SAFETY PAUSE triggered by ${state.myName}.`);
+      }
+    });
+
+    $('btnToggleLiveSettings').addEventListener('click', () => {
+      $('liveSettingsDrawer').classList.toggle('hidden');
+      if (state.roomData) {
+        $('liveArenaInput').value = state.roomData.arenaDiameter;
+        $('livePingInput').value = state.roomData.pingIntervalSec;
+      }
+    });
+
+    $('btnApplyLiveSettings').addEventListener('click', async () => {
+      const a = Math.max(40, Math.min(1500, parseInt($('liveArenaInput').value, 10) || 200));
+      const p = Math.max(5, Math.min(600, parseInt($('livePingInput').value, 10) || 60));
+      await saveRoomPatch({ arenaDiameter: a, pingIntervalSec: p });
+      await addLog(`Live settings updated: Arena ${a}m, Ping ${p}s.`);
+      $('liveSettingsDrawer').classList.add('hidden');
+      showToast('Live settings applied!', '#ffaa00');
+    });
+
+    $('btnManualTag').addEventListener('click', () => {
+      const runners = Object.values(state.players).filter(p => p.role === 'runner');
+      $('manualTagList').innerHTML = runners.map(r => {
+        const d = Math.round(haversineMeters(state.myPos.lat, state.myPos.lng, r.lat, r.lng));
+        return `<button class="btn-outline w-full p-2.5 flex justify-between items-center text-xs" data-tag-id="${r.id}">
+          <span>${r.name}</span>
+          <span class="font-mono-tech text-[#ff3b5c]">${d}m • CONFIRM TAG</span>
+        </button>`;
+      }).join('') || '<div class="text-xs text-[#94a3b8]">No active Runners left.</div>';
+
+      $('manualTagList').querySelectorAll('button').forEach(b => {
+        b.addEventListener('click', async () => {
+          const target = state.players[b.dataset.tagId];
+          const me = state.players[state.myId];
+          if (target && me) await markPlayerCaught(target, me, 'MANUAL TAG');
+          $('manualTagModal').classList.add('hidden');
+        });
+      });
+      $('manualTagModal').classList.remove('hidden');
+    });
+    $('btnCloseManualTag').addEventListener('click', () => $('manualTagModal').classList.add('hidden'));
+
+    $('btnForceEnd').addEventListener('click', () => endMatch('ENDED BY HOST'));
+    $('btnRematch').addEventListener('click', () => {
+      $('summaryModal').classList.add('hidden');
+      startMatch();
+    });
+    $('btnSummaryHome').addEventListener('click', async () => {
+      $('summaryModal').classList.add('hidden');
+      await saveRoomPatch({ status: 'lobby' });
+      showScreen('lobby');
+    });
+
+    window.addEventListener('keydown', e => { state.keysDown[e.key.toLowerCase()] = true; });
+    window.addEventListener('keyup', e => { state.keysDown[e.key.toLowerCase()] = false; });
+
+    /* -------------------------------------------
+     * 13. BOOTSTRAP
+     * ------------------------------------------- */
+    window.addEventListener('load', async () => {
+      await initFirebase();
+      // Auto-fill ?room=CODE invite link
+      const params = new URLSearchParams(window.location.search);
+      const roomParam = params.get('room');
+      if (roomParam) {
+        $('inputRoomCodeJoin').value = roomParam.toUpperCase().slice(0, 6);
+        showToast(`Invite code ${roomParam.toUpperCase()} loaded!`, '#00d4ff');
+      }
+      requestAnimationFrame(tick);
+    });
+  </script>
+</body>
+</html>
